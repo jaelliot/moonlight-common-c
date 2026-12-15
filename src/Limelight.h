@@ -736,6 +736,21 @@ int LiSendKeyboardEvent2(short keyCode, char keyAction, char modifiers, char fla
 // This function queues an UTF-8 encoded text to be sent to the remote server.
 int LiSendUtf8TextEvent(const char *text, unsigned int length);
 
+// Native clipboard paste requires an encrypted V2 control stream and a host
+// that advertises LI_FF_CLIPBOARD_PASTE.
+#define LI_MAX_CLIPBOARD_PASTE_BYTES (16 * 1024)
+bool LiSupportsClipboardPaste(void);
+
+// Queue a NUL-free UTF-8 clipboard offer and request a normal host-side paste.
+// A zero return value means the message was queued, not that the host pasted it.
+int LiSendClipboardTextEvent(const char* text, unsigned int length);
+
+// Ownership-aware paste takes a host selection baseline when the Mac
+// clipboard changes. Focus events contain no clipboard contents.
+bool LiSupportsClipboardOwnership(void);
+int LiSendClipboardFocusEvent(void);
+int LiSendClipboardPasteCurrentEvent(void);
+
 // Button flags
 #define A_FLAG     0x1000
 #define B_FLAG     0x2000
@@ -1033,6 +1048,8 @@ void LiRequestIdrFrame(void);
 // This function returns any extended feature flags supported by the host.
 #define LI_FF_PEN_TOUCH_EVENTS        0x01 // LiSendTouchEvent()/LiSendPenEvent() supported
 #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
+#define LI_FF_CLIPBOARD_PASTE          0x40000000 // LiSendClipboardTextEvent() supported
+#define LI_FF_CLIPBOARD_OWNERSHIP      0x20000000 // Clipboard ownership tracking and paste-current supported
 uint32_t LiGetHostFeatureFlags(void);
 
 // This function returns a pairing PIN string. It must be freed by calling LiFreePairingPin().
