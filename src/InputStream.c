@@ -1041,7 +1041,7 @@ int LiSendKeyboardEvent(short keyCode, char keyAction, char modifiers) {
     return LiSendKeyboardEvent2(keyCode, keyAction, modifiers, 0);
 }
 
-int LiSendUtf8TextEvent(const char *text, unsigned int length) {
+static int queueTextEvent(uint32_t magic, const char* text, unsigned int length) {
     PPACKET_HOLDER holder;
     int err;
 
@@ -1059,8 +1059,10 @@ int LiSendUtf8TextEvent(const char *text, unsigned int length) {
 
     // Magic + string length
     holder->packet.unicode.header.size = BE32(sizeof(uint32_t) + length);
-    holder->packet.unicode.header.magic = LE32(UTF8_TEXT_EVENT_MAGIC);
-    memcpy(holder->packet.unicode.text, text, length);
+    holder->packet.unicode.header.magic = LE32(magic);
+    if (length != 0) {
+        memcpy(holder->packet.unicode.text, text, length);
+    }
 
     err = LbqOfferQueueItem(&packetQueue, holder, &holder->entry);
     if (err != LBQ_SUCCESS) {
@@ -1070,6 +1072,39 @@ int LiSendUtf8TextEvent(const char *text, unsigned int length) {
     }
 
     return err;
+}
+
+int LiSendUtf8TextEvent(const char* text, unsigned int length) {
+    return queueTextEvent(UTF8_TEXT_EVENT_MAGIC, text, length);
+}
+
+bool LiSupportsClipboardPaste(void) {
+    return atomic_load_explicit(&initialized, memory_order_acquire) &&
+           encryptedControlStream &&
+           (EncryptionFeaturesEnabled & SS_ENC_CONTROL_V2) &&
+           (SunshineFeatureFlags & LI_FF_CLIPBOARD_PASTE);
+}
+
+int LiSendClipboardTextEvent(const char* text, unsigned int length) {
+    if (!LiSupportsClipboardPaste()) {
+        return LI_ERR_UNSUPPORTED;
+    }
+    if (!text || length == 0 || length > LI_MAX_CLIPBOARD_PASTE_BYTES || memchr(text, 0, length)) {
+        return -1;
+    }
+    return queueTextEvent(CLIPBOARD_PASTE_MAGIC, text, length);
+}
+
+bool LiSupportsClipboardOwnership(void) {
+    return LiSupportsClipboardPaste() && (SunshineFeatureFlags & LI_FF_CLIPBOARD_OWNERSHIP);
+}
+
+int LiSendClipboardFocusEvent(void) {
+    return LiSupportsClipboardOwnership() ? queueTextEvent(CLIPBOARD_FOCUS_MAGIC, NULL, 0) : LI_ERR_UNSUPPORTED;
+}
+
+int LiSendClipboardPasteCurrentEvent(void) {
+    return LiSupportsClipboardOwnership() ? queueTextEvent(CLIPBOARD_PASTE_CURRENT_MAGIC, NULL, 0) : LI_ERR_UNSUPPORTED;
 }
 
 static int sendControllerEventInternal(uint8_t controllerNumber, uint16_t activeGamepadMask,
